@@ -211,17 +211,34 @@ async function lookupPlace() {
   }
 }
 
+// Display name for a place: "City, State" in the USA, "City, Region, Country" elsewhere.
+function placeName(city, region, country) {
+  const isUSA = country === 'USA';
+  return [city, region, isUSA ? '' : country].filter(Boolean).join(', ');
+}
+
 // Creates places/{key} for a location typed into the form and returns its key.
 async function saveNewPlace() {
   const { city, region, country } = newPlaceInput();
-  const name = [city, region || country].filter(Boolean).join(', ');
   const key = slugify([city, region, country].filter(Boolean).join(' '));
   if (!key) throw new Error('Enter a valid location.');
-  if (!state.places[key]) {
+  const ref = fb.fs.doc(fb.db, 'places', key);
+  const existing = state.places[key];
+  if (!existing) {
     const hit = await geocode(city, region, country);
-    const place = { name, country: hit.country, lat: hit.lat, lng: hit.lng };
-    await fb.fs.setDoc(fb.fs.doc(fb.db, 'places', key), place);
+    const place = { name: placeName(city, region, hit.country), country: hit.country, lat: hit.lat, lng: hit.lng };
+    await fb.fs.setDoc(ref, place);
     state.places[key] = place;
+  } else {
+    // Places saved before the country was included in the name get repaired when re-entered.
+    const placeCountry = existing.country || country;
+    const missingCountry = placeCountry !== 'USA' && !existing.name.toLowerCase().includes(placeCountry.toLowerCase());
+    if (missingCountry) {
+      const name = placeName(city, region, placeCountry);
+      const place = { name, country: placeCountry, lat: existing.lat, lng: existing.lng };
+      await fb.fs.setDoc(ref, place);
+      state.places[key] = place;
+    }
   }
   return key;
 }
