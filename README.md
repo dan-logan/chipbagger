@@ -15,6 +15,16 @@ python3 -m http.server
 
 Settings → Pages → Source: **Deploy from a branch** → Branch: `main`, folder `/ (root)`. The site appears at `https://chipbagger.fun/` (custom domain) and is also accessible at `https://dan-logan.github.io/chipbagger/`.
 
+## Bag Man
+
+`bagman/` is a retro maze game (linked as **Bag Man** in the site's nav): the logo chomps chips while bags from the collection chase it. It works with swipes, the on-screen pad, arrow keys, or tilting the phone.
+
+| File | What it holds |
+| --- | --- |
+| `bagman/index.html` | The whole game. |
+| `bagman/bags.jpg`, `bagman/bags.js` | Sprite sheet of every bag and their names, built from `data/bags.csv` and `images/thumbs`. |
+| `scripts/bagman-sprites.py` | Rebuilds those two files (`pip install Pillow`, then `python3 scripts/bagman-sprites.py`). Run it after adding bags to the CSV. |
+
 ## Data
 
 Bags live in Firebase: **Firestore** (one document per bag in the `bags` collection) and **Storage** (photos in `bags/`, thumbnails in `thumbs/`). The public site reads only bags with `active == true`; deleting a bag in the admin just sets `active` to false, and it can be restored.

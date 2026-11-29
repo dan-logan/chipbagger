@@ -83,7 +83,7 @@ button { font: inherit; color: inherit; }
 .logo-mark { width: 36px; height: 36px; display: block; }
 .tabs { display: flex; gap: 4px; }
 .tabs a {
-  padding: 8px 14px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 600;
+  padding: 8px 14px; border-radius: 999px; text-decoration: none; color: var(--muted); font-weight: 600; white-space: nowrap;
 }
 .tabs a:hover { color: var(--text); background: var(--surface-2); }
 .tabs a[aria-current="page"] { background: var(--accent); color: var(--on-accent); }
@@ -224,7 +224,7 @@ div.thumb { display: grid; place-items: center; font-size: 1rem; }
   .detail { grid-template-columns: 1fr; }
   .detail-img img { max-height: 46vh; }
   .header-inner { padding-top: 8px; padding-bottom: 8px; }
-  .tabs a { padding: 6px 10px; font-size: .92rem; }
+  .tabs a { padding: 6px 8px; font-size: .9rem; }
   .ig-handle { display: none; }
   .logo { margin-right: auto; }
   .tabs { order: 3; width: 100%; }
