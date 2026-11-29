@@ -38,11 +38,11 @@ body{background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-se
 .icon.on{border-color:var(--chip);color:var(--chip);background:var(--edge)}
 #tilt svg{transition:transform .12s}
 .toast{position:absolute;left:50%;top:10px;transform:translateX(-50%);width:max-content;max-width:90%;background:var(--chip);color:#0e1534;font-weight:700;font-size:13px;line-height:1.3;padding:6px 10px;border-radius:10px;opacity:.95;text-align:center;pointer-events:none}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--panel);border:2px solid var(--edge);border-radius:12px;padding:8px 10px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;background:var(--panel);border:2px solid var(--edge);border-radius:12px;padding:8px 10px 11px;position:relative;overflow:hidden}
 .stat b{display:block;font:400 clamp(11px,3.4vw,15px)/1.2 "Press Start 2P",monospace;color:var(--ink);white-space:nowrap}
 .stat span{font-size:13px;color:var(--dim)}
-.meter{height:8px;border-radius:4px;background:#080d24;margin-top:5px;overflow:hidden}
-.meter i{display:block;height:100%;width:0;background:var(--chip);border-radius:4px;transition:width .2s}
+.meter{position:absolute;left:0;right:0;bottom:0;height:4px;background:#080d24}
+.meter i{display:block;height:100%;width:0;background:var(--chip);transition:width .2s}
 .lives{display:flex;gap:3px;height:16px;align-items:center}
 .lives svg{width:15px;height:15px}
 .screen{position:relative;display:grid;place-items:center;min-height:0}
@@ -79,8 +79,9 @@ body{background:var(--bg);color:var(--ink);font:16px/1.4 Rubik,system-ui,sans-se
     <div class="stats">
       <div class="stat"><span>Score</span><b id="score">0</b></div>
       <div class="stat"><span>High</span><b id="hi">0</b></div>
-      <div class="stat"><span>Level <em id="lvl" style="font-style:normal">1</em></span><div class="meter"><i id="fill"></i></div></div>
+      <div class="stat"><span>Bags eaten</span><b id="eaten">0</b></div>
       <div class="stat"><span>Lives</span><div class="lives" id="lives"></div></div>
+      <div class="meter" title="Chips eaten on this board"><i id="fill"></i></div>
     </div>
   </header>
 
@@ -119,7 +120,7 @@ const BAGS=[
 const NAMES=window.BAG_NAMES||[];
 const SW=64,SH=80,SC=17,sheet=new Image();let sheetOk=false;
 sheet.onload=()=>sheetOk=true;sheet.src="bags.jpg";
-let picks=[0,1,2,3],killedBy="",killedSpr=-1;
+let bagsEaten=0,picks=[0,1,2,3],killedBy="",killedSpr=-1;
 function pickBags(){if(NAMES.length<4){picks=[0,1,2,3];return}const a=[];while(a.length<4){const i=Math.floor(Math.random()*NAMES.length);if(!a.includes(i))a.push(i)}picks=a}
 const PHASES=[["scatter",7],["chase",20],["scatter",7],["chase",20],["scatter",5],["chase",1e9]];
 const $=id=>document.getElementById(id);
@@ -224,7 +225,7 @@ function update(dt){
     if(b.state==="eaten"||b.state==="wait")continue;
     let dx=Math.abs(b.x-P.x);dx=Math.min(dx,COLS-dx);const dy=b.y-P.y;
     if(dx*dx+dy*dy<.45){
-      if(b.fright){const pts=200*2**chain++;addScore(pts);b.fright=false;b.state="eaten";
+      if(b.fright){bagsEaten++;const pts=200*2**chain++;addScore(pts);b.fright=false;b.state="eaten";
         popups.push({x:b.x,y:b.y,txt:pts,t:.9});freeze=.45;beep(300,.3,"square",.05,1200)}
       else{killedBy=b.name;killedSpr=b.spr;state="dying";timer=1.8;beep(600,1.2,"sawtooth",.05,60);return}}}
   if(bonus){
@@ -330,25 +331,26 @@ function draw(t){
   if(sc>0)drawHero(P.x,P.y,P.dx||(P.dy?0:-1),P.dy,m,sc);
   g.font=`${Math.round(T*.6)}px "Press Start 2P",monospace`;g.textAlign="center";g.textBaseline="middle";
   popups.forEach(p=>{g.fillStyle="#7ef0ff";g.fillText(p.txt,(p.x+.5)*T,(p.y+.5)*T-(1-p.t)*T*.6)});
-  if(state==="ready"){g.fillStyle="#f4a641";g.fillText("READY!",9.5*T,11.5*T)}
-  if(state==="clear"){g.fillStyle="#f4a641";g.fillText("BAGGED!",9.5*T,11.5*T)}
-  if(state==="paused"){g.fillStyle="#f4a641";g.fillText("PAUSED",9.5*T,11.5*T)}}
+  const banner=txt=>{const w=g.measureText(txt).width+T*.8;g.fillStyle="rgba(8,13,36,.9)";g.fillRect(9.5*T-w/2,11*T-T*.1,w,T*1.2);g.fillStyle="#f4a641";g.fillText(txt,9.5*T,11.5*T)};
+  if(state==="ready")banner(`LEVEL ${lvl}  READY!`);
+  if(state==="clear")banner(`LEVEL ${lvl} BAGGED!`);
+  if(state==="paused")banner("PAUSED")}
 
 /* ---------- HUD, flow, input ---------- */
 const lifeSvg='<svg viewBox="0 0 20 20"><path d="M10 10L18.5 5.5A9.2 9.2 0 1 0 18.5 14.5Z" fill="#fff" stroke="#334788" stroke-width="1.6" stroke-linejoin="round"/><circle cx="10" cy="4.6" r="2" fill="#f4a641"/><circle cx="4.6" cy="10" r="2" fill="#f4a641"/><circle cx="10" cy="15.4" r="2" fill="#f4a641"/></svg>';
 let lastHud="";
 function hud(){
-  const k=[score,hi,lvl,lives,chipsLeft].join();if(k===lastHud)return;lastHud=k;
-  $("score").textContent=score;$("hi").textContent=hi;$("lvl").textContent=lvl;
+  const k=[score,hi,bagsEaten,lives,chipsLeft].join();if(k===lastHud)return;lastHud=k;
+  $("score").textContent=score;$("hi").textContent=hi;$("eaten").textContent=bagsEaten;
   $("fill").style.width=(100*(chipsTotal-chipsLeft)/chipsTotal)+"%";
   $("lives").innerHTML=lifeSvg.repeat(Math.max(0,Math.min(6,lives-(state==="title"||state==="over"?0:1))))}
 function newLevel(){pickBags();resetGrid();resetActors();toast("Watch out for "+bags.map(b=>b.name).join(", "),3200);bonus=null;state="ready";timer=lvl===1?2.2:1.6;hud()}
-function startGame(){unlockAudio();recenter();score=0;lives=3;lvl=1;extra=false;$("card").hidden=true;$("card").classList.remove("over");$("killer").hidden=true;newLevel()}
+function startGame(){unlockAudio();recenter();score=0;bagsEaten=0;lives=3;lvl=1;extra=false;$("card").hidden=true;$("card").classList.remove("over");$("killer").hidden=true;newLevel()}
 function gameOver(){state="over";$("cardT").textContent="Game over";
   const k=$("killer");
   if(sheetOk&&killedSpr>=0){k.style.backgroundPosition=`${-(killedSpr%SC)*96}px ${-Math.floor(killedSpr/SC)*120}px`;k.setAttribute("aria-label",killedBy);k.hidden=false}else k.hidden=true;
   $("card").classList.add("over");
-  $("cardP").textContent=`Bagged by ${killedBy}. You scored ${score.toLocaleString()}`+(score>=hi&&score>0?", a new high score!":".");
+  $("cardP").textContent=`Bagged by ${killedBy}. You reached level ${lvl}, ate ${bagsEaten} bag${bagsEaten===1?"":"s"} and scored ${score.toLocaleString()}`+(score>=hi&&score>0?", a new high score!":".");
   $("go").textContent="Play again";$("card").hidden=false;hud()}
 function setDir(name){
   if(state==="title"||state==="over"){startGame()}
