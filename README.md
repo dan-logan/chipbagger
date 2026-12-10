@@ -1,6 +1,6 @@
 # Chip Bagger
 
-A static site for Dan's potato chip bag collection ([@chip.bagger](https://www.instagram.com/chip.bagger/) on Instagram): every bag, a leaderboard for **originality** and **curb appeal**, and a **chip map** of where the bags come from. No build step; it runs on GitHub Pages as-is.
+A static site for Dan's potato chip bag collection ([@chip.bagger](https://www.instagram.com/chip.bagger/) on Instagram): every bag, a leaderboard for **originality** and **curb appeal**, and a **chip map** of where the bags come from. It runs on GitHub Pages as-is; a scheduled GitHub Action keeps a static, crawlable copy of the collection in the repo (see [Search engines](#search-engines)).
 
 ## Run locally
 
@@ -14,6 +14,24 @@ python3 -m http.server
 ## Deploy on GitHub Pages
 
 Settings → Pages → Source: **Deploy from a branch** → Branch: `main`, folder `/ (root)`. The site appears at `https://chipbagger.fun/` (custom domain) and is also accessible at `https://dan-logan.github.io/chipbagger/`.
+
+## Search engines
+
+The live site builds the collection in the browser from Firestore, which crawlers that don't run JavaScript (and link previews) can't see. So `scripts/build-pages.mjs` writes a static copy from Firestore:
+
+| Output | What it is |
+| --- | --- |
+| `bags/<slug>/index.html` | One page per active bag: photo, origin, scores, other bags of the brand, its own title, description and link preview. |
+| `bags/index.html`, `leaderboard/index.html`, `map/index.html` | Every bag by brand, the rankings, and the places with their bags. Linked from the footer. |
+| `index.html` | Only the `<!-- build:… -->` regions (stats, grid, leaderboards, places) are filled in; `js/app.js` replaces them with live data. Edit everything else by hand as usual. |
+| `data/bag-pages.json` | Bag id → page slug. The live site uses it to make each bag a real link (a plain click still opens the dialog). A bag keeps its slug even if renamed. |
+| `sitemap.xml` | Every page above. `robots.txt` (hand-written) points to it and keeps crawlers out of `/admin/`. |
+
+It reads only public data (active bags and places) through Firestore's REST API with the web config in `js/firebase-config.js`, so it needs no key and no `npm install`. Pages of deleted bags are removed. Run it locally with `node scripts/build-pages.mjs` (Node 20+).
+
+`.github/workflows/build-pages.yml` runs it every day at 10:23 UTC, on each push to `main`, and on demand (Actions → **Build static pages** → **Run workflow**, e.g. right after adding bags), and commits any changes to `main`; GitHub Pages then publishes them as usual. The shared logic (scores, rankings, origins, places) lives in `js/core.js`, used by both the site and the build.
+
+After the first deploy, submitting `https://chipbagger.fun/sitemap.xml` in [Bing Webmaster Tools](https://www.bing.com/webmasters) and [Google Search Console](https://search.google.com/search-console) speeds up indexing; other crawlers find it through `robots.txt`.
 
 ## Bag Man
 
