@@ -1,17 +1,14 @@
 (() => {
   'use strict';
 
-  const C = window.ChipCore;
-  const { BOARD_SIZE, overall, fmt } = C;
+  const BOARD_SIZE = 10;
 
   const state = {
     bags: [],
     places: {},
     brands: {},
-    pages: {}, // bag id → slug of its pre-rendered page (bags/<slug>/), from data/bag-pages.json
     map: null,
     boardExpanded: {},
-    loaded: false,
   };
 
   const $ = sel => document.querySelector(sel);
@@ -35,6 +32,30 @@
   // CSV rows name a photo in images/; Firestore bags carry their own Storage URLs.
   const imagePath = (picture, dir) => picture ? `images/${dir}/` + encodeURIComponent(picture.split('/').pop()) : '';
 
+  function parseScore(v) {
+    const n = parseFloat(v);
+    return Number.isFinite(n) && n > 0 ? Math.min(10, n) : null;
+  }
+
+  function overall(bag) {
+    const a = bag.originality, b = bag.curb_appeal;
+    return a != null && b != null ? (a + b) / 2 : null;
+  }
+
+  function placeFor(bag) {
+    if (bag.made_in && state.places[bag.made_in]) return { key: bag.made_in, ...state.places[bag.made_in] };
+    const brand = state.brands[bag.brand];
+    if (!brand) return null;
+    let key = brand.place;
+    if (brand.byNote) {
+      const hay = `${bag.notes} ${bag.flavor}`.toLowerCase();
+      for (const [needle, alt] of Object.entries(brand.byNote)) {
+        if (hay.includes(needle.toLowerCase())) { key = alt; break; }
+      }
+    }
+    return key && state.places[key] ? { key, ...state.places[key] } : null;
+  }
+
   async function loadBagRows() {
     const source = await import('./bags-source.js');
     if (source.isConfigured) {
@@ -48,13 +69,10 @@
   }
 
   async function loadData() {
-    const [rows, origins, pages] = await Promise.all([
+    const [rows, origins] = await Promise.all([
       loadBagRows(),
       fetch('data/origins.json', { cache: 'no-cache' }).then(r => r.json()),
-      // Written by scripts/build-pages.mjs; without it bags simply open in the dialog only.
-      fetch('data/bag-pages.json', { cache: 'no-cache' }).then(r => r.ok ? r.json() : {}).catch(() => ({})),
     ]);
-    state.pages = pages || {};
     state.places = origins.places || {};
     state.brands = origins.brands || {};
     try {
@@ -63,14 +81,34 @@
     } catch (err) {
       console.warn('Custom places not loaded', err);
     }
-    state.bags = rows.map(row => C.normalizeBag(row, state.places, state.brands));
+    state.bags = rows.map(row => ({
+      ...row,
+      brand: row.brand || '',
+      flavor: row.flavor || '',
+      notes: row.notes || '',
+      made_in: row.made_in || '',
+      originality: parseScore(row.originality),
+      curb_appeal: parseScore(row.curb_appeal),
+    }));
+    state.bags.forEach(b => { b.place = placeFor(b); });
   }
 
   // ---------- shared pieces ----------
 
+  // Some ad blockers (e.g. Proton VPN's NetShield) block firebasestorage.googleapis.com, so Storage photos are
+  // requested through our own subdomain first (cloudflare/image-proxy.js), then directly if that fails.
+  const IMAGE_PROXY = 'https://img.chipbagger.fun';
+  function imageSources(url) {
+    if (!url) return [];
+    const m = /^https:\/\/firebasestorage\.googleapis\.com\/v0\/b\/[^/]+\/o\/([^?#]+)/.exec(url);
+    if (!m) return [url];
+    const path = decodeURIComponent(m[1]).split('/').map(encodeURIComponent).join('/');
+    return [`${IMAGE_PROXY}/${path}`, url];
+  }
+
   function bagImage(bag, cls = '', full = false) {
     // A photo may not have a thumbnail yet: fall back to the full image, then to a placeholder.
-    const srcs = full ? C.imageSources(bag.photoUrl) : C.thumbSources(bag);
+    const srcs = full ? imageSources(bag.photoUrl) : [...imageSources(bag.thumbUrl), ...imageSources(bag.photoUrl)];
     if (!srcs.length) return el('div', { class: `img-missing ${cls}` }, '🥔');
     // The detail view is shown at once inside a <dialog>; lazy loading there can leave the image unfetched.
     const img = el('img', { src: srcs[0], alt: `${bag.brand} ${bag.flavor} bag`, loading: full ? 'eager' : 'lazy', class: cls });
@@ -83,22 +121,7 @@
     return img;
   }
 
-  const pageUrl = bag => bag.id && state.pages[bag.id] ? `bags/${state.pages[bag.id]}/` : null;
-
-  // A bag with a pre-rendered page is a real link (crawlable, opens in a new tab with a modifier key);
-  // a plain click still opens the dialog.
-  function bagLink(bag, cls, ...children) {
-    const href = pageUrl(bag);
-    if (!href) return el('button', { class: cls, type: 'button', onclick: () => openBag(bag) }, ...children);
-    return el('a', {
-      class: cls, href,
-      onclick: e => {
-        if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        openBag(bag);
-      },
-    }, ...children);
-  }
+  const fmt = n => n == null ? '–' : (Math.round(n * 10) / 10).toString();
 
   function scorePill(label, value, cls) {
     return el('span', { class: `pill ${cls}${value == null ? ' pill-empty' : ''}`, title: label },
@@ -106,13 +129,16 @@
   }
 
   function renderStats() {
-    const s = C.stats(state.bags);
+    const bags = state.bags;
+    const brands = new Set(bags.map(b => b.brand));
+    const countries = new Set(bags.map(b => b.place && b.place.country).filter(Boolean));
+    const rated = bags.filter(b => overall(b) != null).length;
     const stat = (n, label) => el('div', { class: 'stat' }, el('strong', {}, String(n)), el('span', {}, label));
     $('#stats').replaceChildren(
-      stat(s.bags, 'bags'),
-      stat(s.brands, 'brands'),
-      stat(s.countries, s.countries === 1 ? 'country' : 'countries'),
-      stat(s.rated, 'fully rated'),
+      stat(bags.length, 'bags'),
+      stat(brands.size, 'brands'),
+      stat(countries.size, countries.size === 1 ? 'country' : 'countries'),
+      stat(rated, 'fully rated'),
     );
   }
 
@@ -134,10 +160,16 @@
     let list = state.bags.filter(b =>
       (!brand || b.brand === brand) &&
       (!q || `${b.brand} ${b.flavor} ${b.notes} ${b.place ? b.place.name : ''}`.toLowerCase().includes(q)));
-    list.sort(C.SORTS[sort]);
+    const byScore = f => (a, b) => (b[f] ?? -1) - (a[f] ?? -1) || a.brand.localeCompare(b.brand);
+    list.sort({
+      added: (a, b) => b.order - a.order,
+      brand: (a, b) => a.brand.localeCompare(b.brand) || a.flavor.localeCompare(b.flavor),
+      originality: byScore('originality'),
+      curb: byScore('curb_appeal'),
+    }[sort]);
 
     $('#result-count').textContent = `${list.length} of ${state.bags.length} bags`;
-    $('#grid').replaceChildren(...list.map(bag => bagLink(bag, 'card',
+    $('#grid').replaceChildren(...list.map(bag => el('button', { class: 'card', type: 'button', onclick: () => openBag(bag) },
       el('div', { class: 'card-img' }, bagImage(bag)),
       el('div', { class: 'card-body' },
         el('div', { class: 'card-brand' }, bag.brand),
@@ -164,7 +196,6 @@
             el('dt', {}, 'Originality'), el('dd', {}, scoreBar(bag.originality, 'bar-originality')),
             el('dt', {}, 'Curb appeal'), el('dd', {}, scoreBar(bag.curb_appeal, 'bar-curb')),
           ),
-          pageUrl(bag) ? el('p', { class: 'small' }, el('a', { href: pageUrl(bag) }, 'Link to this bag')) : null,
           scoreGuide(),
         )));
     const dlg = $('#bag-dialog');
@@ -177,8 +208,19 @@
       el('p', {}, intro),
       items ? el('ul', {}, items.map(([label, text]) => el('li', {}, el('strong', {}, label + ': '), text))) : null);
     return el('details', { class: 'score-guide' },
-      el('summary', {}, C.SCORE_GUIDE.summary),
-      C.SCORE_GUIDE.terms.map(t => term(t.name, t.intro, t.items)));
+      el('summary', {}, 'What do Originality and Curb Appeal mean?'),
+      term('Curb Appeal', 'Shelf presence: whether the bag grabs you from six feet away. It includes:', [
+        ['Artistry', 'illustration, photography, overall visual craft.'],
+        ['Typography & logo', 'lettering, wordmark, how well the type is handled.'],
+        ['Color', 'palette strength and how well it signals the flavor.'],
+        ['Back-of-bag', 'copy, brand story, extra art.'],
+      ]),
+      term('Originality', 'How much the bag stands apart from the generic chip-bag look. It includes:', [
+        ['Distinct identity', 'a look, concept, or brand voice you wouldn’t mistake for any other bag.'],
+        ['Flavor naming', 'creativity of the name (“Mama Zuma’s Revenge” vs. “Original”).'],
+        ['Collabs & special editions', 'limited runs and crossovers like Rap Snacks or Wawa Hoagiefest, judged by how inventive they are rather than how scarce.'],
+        ['Regional character', 'a bag that clearly reflects where it’s from, whether a local or international market.'],
+      ]));
   }
 
   function scoreBar(value, cls) {
@@ -192,7 +234,7 @@
   function boardRow(rank, bag, value, cls) {
     return el('li', { class: 'board-row' },
       el('span', { class: `rank rank-${rank}` }, String(rank)),
-      bagLink(bag, 'board-bag',
+      el('button', { class: 'board-bag', type: 'button', onclick: () => openBag(bag) },
         bagImage(bag, 'thumb'),
         el('span', { class: 'board-name' }, el('strong', {}, bag.brand), el('span', {}, bag.flavor))),
       el('span', { class: 'board-score' },
@@ -201,13 +243,22 @@
   }
 
   function renderBoard(listEl, id, valueOf, cls) {
-    const ranked = C.rankBags(state.bags, valueOf);
+    const ranked = state.bags
+      .map(b => ({ b, v: valueOf(b) }))
+      .filter(x => x.v != null)
+      .sort((x, y) => y.v - x.v || x.b.brand.localeCompare(y.b.brand));
     if (!ranked.length) {
       listEl.replaceChildren(el('li', { class: 'empty' }, 'No ratings yet.'));
       return;
     }
     const shown = state.boardExpanded[id] ? ranked : ranked.slice(0, BOARD_SIZE);
-    const rows = shown.map(x => boardRow(x.rank, x.bag, x.v, cls));
+    // Standard competition ranking: ties share a rank.
+    let lastV = null, lastRank = 0;
+    const rows = shown.map((x, i) => {
+      const rank = x.v === lastV ? lastRank : i + 1;
+      lastV = x.v; lastRank = rank;
+      return boardRow(rank, x.b, x.v, cls);
+    });
     if (ranked.length > BOARD_SIZE) {
       rows.push(el('li', { class: 'board-more' }, el('button', {
         class: 'link', type: 'button',
@@ -218,7 +269,17 @@
   }
 
   function renderBrandBoard() {
-    const ranked = C.rankBrands(state.bags);
+    const groups = {};
+    state.bags.forEach(b => {
+      const v = overall(b);
+      if (v == null) return;
+      (groups[b.brand] = groups[b.brand] || []).push(v);
+    });
+    const ranked = Object.entries(groups)
+      .filter(([, vs]) => vs.length >= 2)
+      .map(([brand, vs]) => ({ brand, n: vs.length, v: vs.reduce((a, c) => a + c, 0) / vs.length }))
+      .sort((a, b) => b.v - a.v)
+      .slice(0, BOARD_SIZE);
     const list = $('#board-brands');
     if (!ranked.length) { list.replaceChildren(el('li', { class: 'empty' }, 'Needs at least two fully rated bags from a brand.')); return; }
     list.replaceChildren(...ranked.map((r, i) => el('li', { class: 'board-row' },
@@ -230,14 +291,22 @@
   }
 
   function renderLeaderboard() {
-    C.BOARDS.forEach(b => renderBoard($(`#board-${b.id}`), b.id, b.valueOf, b.cls));
+    renderBoard($('#board-originality'), 'originality', b => b.originality, 'bar-originality');
+    renderBoard($('#board-curb'), 'curb', b => b.curb_appeal, 'bar-curb');
+    renderBoard($('#board-overall'), 'overall', overall, 'bar-overall');
     renderBrandBoard();
   }
 
   // ---------- map ----------
 
   function renderMap() {
-    const { groups, unknown } = C.groupByPlace(state.bags);
+    const byPlace = {};
+    const unknown = [];
+    state.bags.forEach(b => {
+      if (!b.place) { unknown.push(b); return; }
+      (byPlace[b.place.key] = byPlace[b.place.key] || { place: b.place, bags: [] }).bags.push(b);
+    });
+    const groups = Object.values(byPlace).sort((a, b) => b.bags.length - a.bags.length);
 
     if (!state.map && window.L) {
       // No tile server: the base map is drawn from bundled country/state outlines,
@@ -268,7 +337,14 @@
       if (bounds.isValid()) state.map.fitBounds(bounds.pad(0.15));
     }
 
-    const byContinent = C.placesByContinent(groups);
+    const sorted = groups.map(g => ({ g, k: placeSortKey(g.place) }))
+      .sort((a, b) => compareKeys(a.k, b.k));
+    const byContinent = [];
+    sorted.forEach(({ g, k }) => {
+      const last = byContinent[byContinent.length - 1];
+      if (last && last.continent === k[0]) last.groups.push(g);
+      else byContinent.push({ continent: k[0], groups: [g] });
+    });
 
     $('#place-list').replaceChildren(
       el('h2', {}, 'Places'),
@@ -286,6 +362,54 @@
   }
 
   const MIN_HIT_RADIUS = 18;
+
+  const CONTINENTS = {
+    'North America': ['USA', 'United States', 'Canada', 'Mexico', 'Guatemala', 'Belize', 'Honduras', 'El Salvador',
+      'Nicaragua', 'Costa Rica', 'Panama', 'Cuba', 'Jamaica', 'Haiti', 'Dominican Republic', 'Puerto Rico', 'Bahamas',
+      'Trinidad and Tobago', 'Barbados'],
+    'South America': ['Argentina', 'Bolivia', 'Brazil', 'Chile', 'Colombia', 'Ecuador', 'Guyana', 'Paraguay', 'Peru',
+      'Suriname', 'Uruguay', 'Venezuela'],
+    'Europe': ['United Kingdom', 'Ireland', 'France', 'Spain', 'Portugal', 'Germany', 'Italy', 'Netherlands', 'Belgium',
+      'Luxembourg', 'Switzerland', 'Austria', 'Denmark', 'Norway', 'Sweden', 'Finland', 'Iceland', 'Poland', 'Czechia',
+      'Czech Republic', 'Slovakia', 'Hungary', 'Romania', 'Bulgaria', 'Greece', 'Croatia', 'Slovenia', 'Serbia',
+      'Bosnia and Herzegovina', 'Montenegro', 'North Macedonia', 'Albania', 'Estonia', 'Latvia', 'Lithuania', 'Ukraine',
+      'Belarus', 'Moldova', 'Russia', 'Malta', 'Cyprus', 'Monaco', 'Andorra', 'San Marino', 'Liechtenstein'],
+    'Asia': ['China', 'Taiwan', 'Japan', 'South Korea', 'North Korea', 'Mongolia', 'Hong Kong', 'Macau', 'Philippines',
+      'Vietnam', 'Thailand', 'Cambodia', 'Laos', 'Myanmar', 'Malaysia', 'Singapore', 'Indonesia', 'Brunei',
+      'Timor-Leste', 'India', 'Pakistan', 'Bangladesh', 'Sri Lanka', 'Nepal', 'Bhutan', 'Maldives', 'Afghanistan',
+      'Kazakhstan', 'Uzbekistan', 'Turkmenistan', 'Kyrgyzstan', 'Tajikistan', 'Iran', 'Iraq', 'Syria', 'Lebanon',
+      'Jordan', 'Israel', 'Palestine', 'Saudi Arabia', 'Yemen', 'Oman', 'United Arab Emirates', 'Qatar', 'Bahrain',
+      'Kuwait', 'Turkey', 'Türkiye', 'Georgia', 'Armenia', 'Azerbaijan'],
+    'Africa': ['Egypt', 'Libya', 'Tunisia', 'Algeria', 'Morocco', 'Sudan', 'Ethiopia', 'Kenya', 'Tanzania', 'Uganda',
+      'Rwanda', 'Nigeria', 'Ghana', 'Senegal', "Côte d'Ivoire", 'Ivory Coast', 'Cameroon', 'South Africa', 'Namibia',
+      'Botswana', 'Zimbabwe', 'Zambia', 'Mozambique', 'Madagascar', 'Mauritius', 'Angola'],
+    'Oceania': ['Australia', 'New Zealand', 'Fiji', 'Papua New Guinea', 'Samoa', 'Tonga'],
+  };
+  const CONTINENT_OF = {};
+  Object.entries(CONTINENTS).forEach(([c, list]) => list.forEach(n => { CONTINENT_OF[n.toLowerCase()] = c; }));
+
+  // [continent, country, state/province, city] parsed from a place's "City, Region, Country" name.
+  function placeSortKey(place) {
+    const country = place.country || '';
+    const continent = CONTINENT_OF[country.toLowerCase()] || 'Other';
+    const parts = place.name.replace(/\s*\([^)]*\)/g, '').split(',').map(x => x.trim()).filter(Boolean);
+    const isCountry = x => x.toLowerCase() === country.toLowerCase() || CONTINENT_OF[x.toLowerCase()];
+    if (parts.length > 1 && isCountry(parts[parts.length - 1])) parts.pop();
+    if (parts.length === 1 && isCountry(parts[0])) parts.pop();
+    const city = parts.length ? parts[0] : '';
+    const region = parts.slice(1).join(', ');
+    return [continent, country, region, city];
+  }
+
+  function compareKeys(a, b) {
+    for (let i = 0; i < a.length; i++) {
+      if (a[i] === b[i]) continue;
+      if (i === 0 && (a[i] === 'Other' || b[i] === 'Other')) return a[i] === 'Other' ? 1 : -1;
+      const c = a[i].localeCompare(b[i], undefined, { sensitivity: 'base' });
+      if (c) return c;
+    }
+    return 0;
+  }
 
   function mapColors() {
     const css = getComputedStyle(document.documentElement);
@@ -348,7 +472,7 @@
     const valid = ['collection', 'leaderboard', 'map'].includes(tab) ? tab : 'collection';
     document.querySelectorAll('[data-panel]').forEach(p => { p.hidden = p.dataset.panel !== valid; });
     document.querySelectorAll('[data-tab]').forEach(a => a.setAttribute('aria-current', a.dataset.tab === valid ? 'page' : 'false'));
-    if (valid === 'map' && state.loaded) {
+    if (valid === 'map') {
       renderMap();
       setTimeout(() => state.map && state.map.invalidateSize(), 0);
     }
@@ -357,9 +481,6 @@
   // ---------- init ----------
 
   async function init() {
-    // Show the right panel at once: the pre-rendered content is there before the live data loads.
-    window.addEventListener('hashchange', showTab);
-    showTab();
     try {
       await loadData();
     } catch (err) {
@@ -378,7 +499,7 @@
     $('#sort').addEventListener('change', renderGrid);
     $('#bag-dialog').addEventListener('click', e => { if (e.target.id === 'bag-dialog') e.target.close(); });
 
-    state.loaded = true;
+    window.addEventListener('hashchange', showTab);
     showTab();
   }
 
