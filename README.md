@@ -15,6 +15,15 @@ python3 -m http.server
 
 Settings → Pages → Source: **Deploy from a branch** → Branch: `main`, folder `/ (root)`. The site appears at `https://chipbagger.fun/` (custom domain) and is also accessible at `https://dan-logan.github.io/chipbagger/`.
 
+## Search engines
+
+The collection is drawn by JavaScript, so crawlers that don't run it only see what's written in `index.html`. That's why the homepage has a plain-text intro (`<section class="intro">`), a title and meta description, a canonical link and JSON-LD (`WebSite` and `Organization`, with the Instagram and Facebook links). `robots.txt` keeps crawlers out of `/admin/` and points to `sitemap.xml`, which lists the homepage and Bag Man; add any new page there by hand.
+
+Getting found:
+- **Brave** has no webmaster console. It discovers pages mostly through its Web Discovery Project (opt-in data from Brave browser users) and its own crawler. Submit the site at <https://search.brave.com/submit-url>, and in your own Brave browser turn on **Web Discovery Project** (brave://settings/search) and visit the site's pages.
+- **Bing** (which also feeds DuckDuckGo and others) and **Google**: add the site in [Bing Webmaster Tools](https://www.bing.com/webmasters) and [Google Search Console](https://search.google.com/search-console) and submit `https://chipbagger.fun/sitemap.xml`.
+- Links to `chipbagger.fun` from the Instagram and Facebook profiles help every search engine find it.
+
 ## Bag Man
 
 `bagman/` is a retro maze game (linked as **Bag Man** in the site's nav): the logo chomps chips while bags from the collection chase it. It works with swipes, the on-screen pad, arrow keys, or tilting the phone.

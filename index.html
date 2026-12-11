@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Chip Bagger</title>
-  <meta name="description" content="A potato chip bag collection: every bag, a leaderboard for originality and curb appeal, and a map of where they were made.">
+  <title>Chip Bagger: a potato chip bag collection</title>
+  <meta name="description" content="Chip Bagger is a potato chip bag collection from around the world: photos of every bag, a leaderboard rating each bag's originality and curb appeal, and a map of where the chips were made.">
   <!-- Link previews in messaging and social apps. URLs must be absolute; previews are cached by each app. -->
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Chip Bagger">
-  <meta property="og:title" content="Chip Bagger">
+  <meta property="og:title" content="Chip Bagger: a potato chip bag collection">
   <meta property="og:description" content="A potato chip bag collection: every bag, a leaderboard for originality and curb appeal, and a map of where they were made.">
   <meta property="og:url" content="https://chipbagger.fun/">
   <meta property="og:image" content="https://chipbagger.fun/images/brand/og-image.png">
@@ -16,6 +16,32 @@
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="Chip Bagger logo">
   <meta name="twitter:card" content="summary_large_image">
+  <link rel="canonical" href="https://chipbagger.fun/">
+  <!-- Structured data for search engines: what the site is and who runs it. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://chipbagger.fun/#website",
+        "url": "https://chipbagger.fun/",
+        "name": "Chip Bagger",
+        "description": "A potato chip bag collection from around the world, with ratings for originality and curb appeal and a map of where the chips were made.",
+        "inLanguage": "en",
+        "publisher": { "@id": "https://chipbagger.fun/#org" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://chipbagger.fun/#org",
+        "name": "Chip Bagger",
+        "url": "https://chipbagger.fun/",
+        "logo": "https://chipbagger.fun/images/brand/logo.svg",
+        "sameAs": ["https://www.instagram.com/chip.bagger/", "https://www.facebook.com/chipbagger"]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" type="image/svg+xml" href="images/brand/logo.svg">
   <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="css/style.css">
@@ -45,6 +71,11 @@
   </header>
 
   <main class="wrap">
+    <!-- Plain text that search engines can read without running JavaScript. -->
+    <section class="intro">
+      <h1>Chip Bagger: a potato chip bag collection</h1>
+      <p class="muted">Potato chip bags from around the world, from regional US brands to chips and crisps from Japan, China, Taiwan, Thailand and the UK. Each bag is photographed and rated 1–10 for originality and curb appeal. Browse the collection, see the top bags on the leaderboard, find where the chips were made on the chip map, or play Bag Man.</p>
+    </section>
     <section id="stats" class="stats" aria-label="Collection stats"></section>
 
     <!-- Collection -->
