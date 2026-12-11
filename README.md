@@ -17,7 +17,7 @@ Settings → Pages → Source: **Deploy from a branch** → Branch: `main`, fold
 
 ## Search engines
 
-The collection is drawn by JavaScript, so crawlers that don't run it only see what's written in `index.html`. That's why the homepage has a plain-text intro (`<section class="intro">`), a title and meta description, a canonical link and JSON-LD (`WebSite` and `Organization`, with the Instagram and Facebook links). `robots.txt` keeps crawlers out of `/admin/` and points to `sitemap.xml`, which lists the homepage and Bag Man; add any new page there by hand.
+The collection is drawn by JavaScript, so crawlers that don't run it only see what's written in `index.html`. That's why the homepage has a descriptive title and meta description, a canonical link and JSON-LD (`WebSite` and `Organization`, with the Instagram and Facebook links). `robots.txt` keeps crawlers out of `/admin/` and points to `sitemap.xml`, which lists the homepage and Bag Man; add any new page there by hand.
 
 Getting found:
 - **Brave** has no webmaster console. It discovers pages mostly through its Web Discovery Project (opt-in data from Brave browser users) and its own crawler. Submit the site at <https://search.brave.com/submit-url>, and in your own Brave browser turn on **Web Discovery Project** (brave://settings/search) and visit the site's pages.
